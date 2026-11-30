@@ -12,10 +12,17 @@ from sqlalchemy.orm import Session
 from app.config import WEAK_PASSWORDS, Settings
 from app.formatting import clean_timezone, utcnow
 from app.models import Customer, Job, JobEvent, JobLine, JobNote, Payment, Shop, User
-from app.security import hash_password
+from app.security import hash_password, password_matches
 from app.services.jobs import allocate_number, ensure_invoice_number, recalc_job
 
 log = logging.getLogger("daybook.seed")
+
+SHOP_NAME = "Odd Job Rob"
+ADMIN_EMAIL = "admin@nibrocsolutions.com"
+ADMIN_NAME = "Rob"
+STAFF_EMAIL = "rob@nibrocsolutions.com"
+STAFF_NAME = "Rob"
+SAMPLE_PASSWORD = "changeme"
 
 
 def seed(app) -> None:
@@ -26,7 +33,7 @@ def seed(app) -> None:
         if shop is None:
             shop = Shop(
                 id=1,
-                business_name="Daybook",
+                business_name=SHOP_NAME,
                 phone="",
                 email="",
                 address="",
@@ -66,6 +73,7 @@ def seed(app) -> None:
             _load_demo(db, shop, settings)
             shop.demo_seeded = True
             log.info("Loaded sample customers and jobs")
+        _present_shop(db, shop)
         db.commit()
     except Exception:
         db.rollback()
@@ -83,22 +91,58 @@ def _at(tz_name: str, day_offset: int, hour: int, minute: int = 0) -> datetime:
     return local.astimezone(timezone.utc)
 
 
+def _present_shop(db: Session, shop: Shop) -> None:
+    """Rename the original sample shop without touching a name already edited."""
+    if shop.business_name in {"Daybook", "Northline"}:
+        shop.business_name = SHOP_NAME
+        if (shop.email or "") in {"", "office@northline.example"}:
+            shop.email = ADMIN_EMAIL
+    _move_login(
+        db,
+        "owner@daybook.local",
+        ADMIN_EMAIL,
+        ADMIN_NAME,
+        ("change-this-password",),
+        SAMPLE_PASSWORD,
+    )
+    _move_login(
+        db,
+        "sam@daybook.local",
+        STAFF_EMAIL,
+        STAFF_NAME,
+        ("sample-tech-password",),
+        SAMPLE_PASSWORD,
+    )
+
+
+def _move_login(db: Session, old_email: str, new_email: str, new_name: str, old_passwords: tuple[str, ...], new_password: str) -> None:
+    user = db.scalars(select(User).where(User.email == old_email)).first()
+    if user is None or not any(password_matches(old, user.password_hash) for old in old_passwords):
+        return
+    taken = db.scalars(select(User).where(User.email == new_email)).first()
+    if taken is not None and taken.id != user.id:
+        return
+    user.email = new_email
+    user.name = new_name
+    user.password_hash = hash_password(new_password)
+
+
 def _load_demo(db: Session, shop: Shop, settings: Settings) -> None:
-    if shop.business_name == "Daybook":
-        shop.business_name = "Northline"
+    if shop.business_name in {"Daybook", "Northline", SHOP_NAME}:
+        shop.business_name = SHOP_NAME
         shop.phone = "(845) 555-0199"
-        shop.email = "office@northline.example"
+        shop.email = ADMIN_EMAIL
         shop.address = "18 Partition Street\nKingston, NY 12401"
         shop.tax_rate_bps = 800
         shop.tax_labor = False
-    tech = db.scalars(select(User).where(User.email == "sam@daybook.local")).first()
+    tech = db.scalars(select(User).where(User.email == STAFF_EMAIL)).first()
     if tech is None:
-        password = settings.demo_tech_password
-        if len(password) < 10:
-            password = "sample-tech-password"
+        password = settings.demo_tech_password or SAMPLE_PASSWORD
+        if len(password) < 8:
+            password = SAMPLE_PASSWORD
         tech = User(
-            name="Sam Rivera",
-            email="sam@daybook.local",
+            name=STAFF_NAME,
+            email=STAFF_EMAIL,
             password_hash=hash_password(password),
             role="technician",
             active=True,

@@ -29,6 +29,19 @@ document.addEventListener("submit", (event) => {
   if (!(form instanceof HTMLFormElement)) {
     return;
   }
+  const meta = document.querySelector('meta[name="csrf-token"]');
+  if (meta) {
+    let field = form.querySelector('input[name="csrf_token"]');
+    if (!field) {
+      field = document.createElement("input");
+      field.type = "hidden";
+      field.name = "csrf_token";
+      form.appendChild(field);
+    }
+    if (!field.value) {
+      field.value = meta.getAttribute("content") || "";
+    }
+  }
   const message = form.getAttribute("data-confirm");
   if (message && !window.confirm(message)) {
     event.preventDefault();

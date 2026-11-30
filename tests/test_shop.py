@@ -40,8 +40,55 @@ def test_open_redirect_is_dropped(client):
 
 
 def test_missing_csrf_is_rejected(admin):
-    response = admin.post("/logout", data={}, follow_redirects=False)
+    response = admin.post(
+        "/account",
+        data={"current_password": "x", "new_password": "y", "confirm": "y"},
+        follow_redirects=False,
+    )
     assert response.status_code == 403
+
+
+def test_logout_works_when_the_phone_drops_the_token(admin):
+    response = admin.post("/logout", data={}, follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/login"
+    home = admin.get("/", follow_redirects=False)
+    assert home.status_code == 303
+    assert home.headers["location"].startswith("/login")
+
+
+def test_login_remembers_the_email(client):
+    page = client.get("/login")
+    assert "Remember email" in page.text
+    assert "by nibrocsolutions" in page.text
+    signed_in = client.post(
+        "/login",
+        data={
+            "email": ADMIN_EMAIL,
+            "password": ADMIN_PASSWORD,
+            "csrf_token": csrf(page.text),
+            "remember_email": "1",
+            "next": "/",
+        },
+        follow_redirects=False,
+    )
+    assert signed_in.status_code == 303
+    assert (client.cookies.get("daybook_email") or "").strip('"') == ADMIN_EMAIL
+    client.post("/logout", data={}, follow_redirects=False)
+    again = client.get("/login")
+    assert f'value="{ADMIN_EMAIL}"' in again.text
+    forgotten = client.post(
+        "/login",
+        data={
+            "email": ADMIN_EMAIL,
+            "password": ADMIN_PASSWORD,
+            "csrf_token": csrf(again.text),
+            "next": "/",
+        },
+        follow_redirects=False,
+    )
+    assert forgotten.status_code == 303
+    assert client.cookies.get("daybook_email") is None
 
 
 def test_job_ledger_payment_and_invoice(admin):
@@ -342,6 +389,47 @@ def test_demo_seed_is_idempotent_and_removable(tmp_path):
     again = first.state.SessionLocal()
     assert again.query(Customer).count() == count
     again.close()
+
+
+def test_northline_sample_becomes_odd_job_rob(tmp_path):
+    from app.main import create_app
+    from app.models import Shop
+    from app.security import hash_password, password_matches
+    from app.seed import _present_shop
+    from tests.conftest import make_settings
+
+    app = create_app(make_settings(tmp_path, seed_demo=False))
+    db = app.state.SessionLocal()
+    shop = db.get(Shop, 1)
+    shop.business_name = "Northline"
+    shop.email = "office@northline.example"
+    owner = db.query(User).one()
+    owner.email = "owner@daybook.local"
+    owner.name = "Avery Lang"
+    owner.password_hash = hash_password("change-this-password")
+    db.add(
+        User(
+            name="Sam Rivera",
+            email="sam@daybook.local",
+            password_hash=hash_password("sample-tech-password"),
+            role="technician",
+            active=True,
+            is_sample=True,
+        )
+    )
+    db.commit()
+    _present_shop(db, shop)
+    db.commit()
+    db.refresh(shop)
+    assert shop.business_name == "Odd Job Rob"
+    assert shop.email == "admin@nibrocsolutions.com"
+    admin = db.query(User).filter(User.email == "admin@nibrocsolutions.com").one()
+    staff = db.query(User).filter(User.email == "rob@nibrocsolutions.com").one()
+    assert admin.name == "Rob"
+    assert staff.name == "Rob"
+    assert password_matches("changeme", admin.password_hash)
+    assert password_matches("changeme", staff.password_hash)
+    db.close()
 
 
 def submit_file(client, payload):

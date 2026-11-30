@@ -4,7 +4,7 @@
 <section class="login-split">
   <div class="login-story">
     <div>
-      <p class="product-kicker">Daybook</p>
+      <p class="product-kicker">Daybook <span class="byline">by nibrocsolutions</span></p>
       <h1>{{ business_name if business_name != "Daybook" else "The book for whatever the job is" }}</h1>
       <p class="lede">House work, yard work, a software project, a small HVAC call. One book for all of it.</p>
     </div>
@@ -25,6 +25,10 @@
         <label>
           <span>Email</span>
           <input type="email" name="email" autocomplete="username" required value="{{ email or '' }}">
+        </label>
+        <label class="remember">
+          <input type="checkbox" name="remember_email" value="1" {% if remember_email %}checked{% endif %}>
+          <span>Remember email</span>
         </label>
         <label>
           <span>Password</span>

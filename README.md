@@ -27,9 +27,9 @@ The first launch creates an admin and, outside production, a fictional sample sh
 
 | | |
 |---|---|
-| Admin | `owner@daybook.local` / `change-this-password` |
-| Sample staff | `sam@daybook.local` / `sample-tech-password` |
-| Sample shop | Northline |
+| Admin | `admin@nibrocsolutions.com` / `changeme` |
+| Sample staff | `rob@nibrocsolutions.com` / `changeme` |
+| Sample shop | Odd Job Rob |
 
 Change both passwords from **Account** (and the admin password in `.env` before any shared deploy) before you rely on the data. Sample rows are marked and can be removed from **Backup**.
 

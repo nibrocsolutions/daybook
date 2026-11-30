@@ -22,6 +22,32 @@ from app.web.deps import current_user, get_db, go, posted, require_user
 from app.web.rendering import render
 
 router = APIRouter()
+EMAIL_COOKIE = "daybook_email"
+
+
+def _remembered_email(request: Request) -> str:
+    raw = str(request.cookies.get(EMAIL_COOKIE) or "").strip().lower()
+    email, error = parse_email(raw, required=False)
+    if error or not email or len(email) > 254:
+        return ""
+    return email
+
+
+def _remember_email(response, request: Request, email: str, remember: bool):
+    secure = bool(request.app.state.settings.secure_cookies)
+    if remember and email:
+        response.set_cookie(
+            EMAIL_COOKIE,
+            email,
+            max_age=400 * 24 * 60 * 60,
+            httponly=True,
+            samesite="lax",
+            secure=secure,
+            path="/",
+        )
+    else:
+        response.delete_cookie(EMAIL_COOKIE, path="/", secure=secure, httponly=True, samesite="lax")
+    return response
 
 
 @router.get("/login")
@@ -29,12 +55,14 @@ def login_form(request: Request, db: Session = Depends(get_db)):
     if current_user(request, db) is not None:
         return go(safe_next(request.query_params.get("next")))
     ensure_csrf(request)
+    email = _remembered_email(request)
     return render(
         request,
         db,
         "login.html",
-        email="",
+        email=email,
         error="",
+        remember_email=True,
         next_url=safe_next(request.query_params.get("next")),
     )
 
@@ -53,7 +81,16 @@ async def login_submit(request: Request, db: Session = Depends(get_db)):
         else:
             record_login_failure(email or "unknown")
             error = "Those credentials do not match."
-        return render(request, db, "login.html", status_code=400, email=email, error=error, next_url=next_url)
+        return render(
+            request,
+            db,
+            "login.html",
+            status_code=400,
+            email=email,
+            error=error,
+            remember_email=_wants_remember(form),
+            next_url=next_url,
+        )
     user = db.scalars(select(User).where(User.email == email)).first()
     stored = user.password_hash if user is not None and user.active else None
     if not password_matches(password, stored) or user is None:
@@ -65,6 +102,7 @@ async def login_submit(request: Request, db: Session = Depends(get_db)):
             status_code=400,
             email=email,
             error="Those credentials do not match.",
+            remember_email=_wants_remember(form),
             next_url=next_url,
         )
     clear_login_failure(email)
@@ -72,12 +110,26 @@ async def login_submit(request: Request, db: Session = Depends(get_db)):
     request.session.clear()
     request.session["uid"] = user.id
     ensure_csrf(request)
-    return go(next_url)
+    return _remember_email(go(next_url), request, email, _wants_remember(form))
+
+
+def _wants_remember(form) -> bool:
+    return str(form.get("remember_email") or "") in {"1", "on", "true"}
 
 
 @router.post("/logout")
 async def logout(request: Request, db: Session = Depends(get_db)):
-    await posted(request)
+    """Sign out even when the phone drops the hidden token.
+
+    The drawer sits in a transformed panel. The first tap on an iPhone can
+    post the form without that field, and rejecting it left the person signed
+    in on an error page. The next tap then worked. Signing out is the whole
+    effect either way.
+    """
+    try:
+        await request.form(max_files=0, max_fields=8, max_part_size=8 * 1024)
+    except Exception:
+        pass
     request.session.clear()
     return go("/login")
 
