@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import status_pill %}
+{% block title %}Calendar{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <p class="kicker">Calendar</p>
+    <h1>{{ month_title }}</h1>
+  </div>
+  <a class="btn" href="/jobs/new">New job</a>
+</header>
+<div class="cal-toolbar">
+  <div class="cal-nav">
+    <a class="btn secondary" href="{{ prev_href }}">Previous</a>
+    <a class="btn secondary" href="{{ today_href }}">Today</a>
+    <a class="btn secondary" href="{{ next_href }}">Next</a>
+  </div>
+</div>
+<p class="cal-legend">
+  <span><i class="cal-dot progress"></i> In progress</span>
+  <span><i class="cal-dot scheduled"></i> Scheduled</span>
+  <span><i class="cal-dot done"></i> Finished</span>
+</p>
+<div class="cal-grid">
+  {% for name in weekdays %}
+  <div class="cal-dow">{{ name }}</div>
+  {% endfor %}
+  {% for day in grid %}
+  <a class="cal-day{% if day.outside %} is-outside{% endif %}{% if day.today %} is-today{% endif %}{% if day.selected %} is-selected{% endif %}" href="{{ day.href }}" aria-label="{{ day.label }}"{% if day.selected %} aria-current="date"{% endif %}>
+    <span class="cal-num">{{ day.number }}</span>
+    <span class="cal-dots">{% for kind in day.dots %}<i class="cal-dot {{ kind }}"></i>{% endfor %}</span>
+  </a>
+  {% endfor %}
+</div>
+<section class="card day-panel">
+  <h2>{{ selected_label }}</h2>
+  {% if selected_jobs %}
+  <ul class="run-list">
+    {% for job in selected_jobs %}
+    <li>
+      <a href="/jobs/{{ job.id }}">
+        <span class="when">{{ job.scheduled_start|clock(shop.timezone) }}{% if job.scheduled_end %}–{{ job.scheduled_end|clock(shop.timezone) }}{% endif %}</span>
+        <span>
+          <strong>{{ job.title }}</strong>
+          <em>{{ CATEGORY_LABELS.get(job.category, job.category) }} · {{ job.customer.name }}{% if job.assignee %} · {{ job.assignee.name }}{% endif %}</em>
+        </span>
+        {{ status_pill(job.status) }}
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty">No jobs this day.</p>
+  {% endif %}
+</section>
+{% endblock %}

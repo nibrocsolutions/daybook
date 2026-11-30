@@ -432,6 +432,58 @@ def test_northline_sample_becomes_odd_job_rob(tmp_path):
     db.close()
 
 
+def test_calendar_shows_a_month_and_the_job_on_its_day(admin):
+    home = admin.get("/")
+    assert "7 day schedule" in home.text
+    assert "Calendar" in home.text
+    customer = submit(
+        admin,
+        "/customers",
+        {
+            "name": "Helen Cho",
+            "phone": "",
+            "email": "",
+            "address_line": "",
+            "city": "",
+            "region": "",
+            "postal_code": "",
+            "notes": "",
+        },
+    )
+    created = submit(
+        admin,
+        "/jobs",
+        {
+            "customer_id": customer.headers["location"].rsplit("/", 1)[-1],
+            "title": "Hang the porch light",
+            "category": "house",
+            "description": "",
+            "service_address": "",
+            "priority": "normal",
+            "status": "scheduled",
+            "scheduled_start": "2026-04-15T09:00",
+            "scheduled_end": "2026-04-15T11:00",
+            "assigned_user_id": "",
+            "tax_rate": "0",
+            "discount": "",
+            "customer_note": "",
+        },
+    )
+    assert created.status_code == 303
+    page = admin.get("/calendar?month=2026-04&day=2026-04-15")
+    assert page.status_code == 200
+    assert "April 2026" in page.text
+    assert "Hang the porch light" in page.text
+    assert "cal-dot scheduled" in page.text
+    assert "month=2026-03" in page.text and "day=2026-03-01" in page.text
+    assert "month=2026-05" in page.text and "day=2026-05-01" in page.text
+    empty = admin.get("/calendar?month=2026-04&day=2026-04-02")
+    assert "No jobs this day." in empty.text
+    assert "Hang the porch light" not in empty.text
+    week = admin.get("/schedule")
+    assert "7 day schedule" in week.text
+
+
 def submit_file(client, payload):
     page = client.get("/admin/backup")
     return client.post(
