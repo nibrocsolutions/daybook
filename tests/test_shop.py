@@ -21,6 +21,14 @@ def test_health_and_security_headers(client):
     assert response.headers["x-frame-options"] == "DENY"
     assert response.headers["x-content-type-options"] == "nosniff"
     assert "frame-ancestors" in response.headers["content-security-policy"]
+    assert response.headers["cache-control"] == "no-store"
+    page = client.get("/login")
+    assert "/static/css/app.css?v=" in page.text
+    assert "/static/js/app.js?v=" in page.text
+    css = client.get("/static/css/app.css")
+    assert css.status_code == 200
+    assert css.headers["cache-control"] == "no-cache"
+    assert "cal-frame" in css.text
 
 
 def test_login_failure_does_not_reveal_the_account(client):

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 from fastapi import Request
@@ -42,6 +43,18 @@ from app.web.deps import current_user
 
 APP_DIR = Path(__file__).resolve().parents[1]
 templates = Jinja2Templates(directory=str(APP_DIR / "templates"))
+
+
+def _asset_version() -> str:
+    digest = hashlib.sha256()
+    static = APP_DIR / "static"
+    for relative in ("css/app.css", "js/app.js"):
+        digest.update(relative.encode())
+        digest.update((static / relative).read_bytes())
+    return digest.hexdigest()[:12]
+
+
+ASSET_VERSION = _asset_version()
 
 
 def _when(value, tz_name: str = "America/New_York") -> str:
@@ -93,6 +106,7 @@ templates.env.globals.update(
         "maps_url": maps_url,
         "tax_caption": tax_label,
         "csrf": _csrf_field,
+        "asset_version": ASSET_VERSION,
     }
 )
 

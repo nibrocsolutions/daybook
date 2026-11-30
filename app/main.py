@@ -96,7 +96,11 @@ class SecurityHeadersMiddleware:
                     b"permissions-policy": b"camera=(), microphone=(), geolocation=()",
                     b"content-security-policy": CSP.encode(),
                 }
-                if not path.startswith("/static"):
+                # Pages must not be stored. Static files revalidate so a phone
+                # does not keep the stylesheet from before a layout change.
+                if path.startswith("/static"):
+                    extra[b"cache-control"] = b"no-cache"
+                else:
                     extra[b"cache-control"] = b"no-store"
                 existing = {name.lower() for name, _value in headers}
                 for name, value in extra.items():
