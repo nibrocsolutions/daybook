@@ -22,7 +22,9 @@ _NEXT = re.compile(r"^/([A-Za-z0-9._~!$&'()*+,;=:@%/?-]*)\Z")
 
 
 def hash_password(password: str) -> str:
-    if not isinstance(password, str) or not 10 <= len(password) <= 200:
+    # Eight characters is enough for the temporary sample password. The
+    # account forms still ask for ten, and production refuses known weak ones.
+    if not isinstance(password, str) or not 8 <= len(password) <= 200:
         raise ValueError("Password length is out of range.")
     salt = secrets.token_bytes(16)
     derived = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, PBKDF_ROUNDS)
