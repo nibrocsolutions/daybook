@@ -114,7 +114,8 @@ def navigation(request: Request, user) -> tuple[list, list]:
 
     main = [
         ("/", "Dashboard", on("/", exact=True)),
-        ("/schedule", "Schedule", on("/schedule")),
+        ("/schedule", "7 day schedule", on("/schedule")),
+        ("/calendar", "Calendar", on("/calendar")),
         ("/jobs", "Jobs", on("/jobs")),
         ("/customers", "Customers", on("/customers")),
         ("/payments", "Payments", on("/payments")),
